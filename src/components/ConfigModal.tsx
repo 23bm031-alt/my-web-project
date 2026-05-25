@@ -244,6 +244,24 @@ const ConfigModal: React.FC<ConfigModalProps> = ({ isOpen, widget, onClose, onUp
           finalPayload = { signal: vals, peaks, max: mx, avg };
         }
 
+        // Before sending, query backend health to respect `min_len` and avoid 400s
+        try {
+          const healthUrl = apiBase ? `${apiBase}/api/health` : '/api/health';
+          const hResp = await fetch(healthUrl);
+          if (hResp && hResp.ok) {
+            const hBody = await hResp.json().catch(() => null);
+            const minLen = Number(hBody?.min_len) || 0;
+            const minAllowed = Math.max(50, Math.floor(minLen * 0.25));
+            if (finalPayload && Array.isArray(finalPayload.signal) && finalPayload.signal.length < minAllowed) {
+              alert(`Prediction payload appears too short (len=${finalPayload.signal.length} < minAllowed=${minAllowed}). Please provide raw spectral signal or use another prediction method.`);
+              onClose();
+              return;
+            }
+          }
+        } catch (e) {
+          if ((import.meta.env as any).DEV) console.debug('[ConfigModal] health check failed, proceeding', e && e.message ? e.message : e);
+        }
+
         await postTo('/api/predict', finalPayload);
         alert('✅ Prediction sent to backend (will be stored if backend is configured).');
         onClose();
