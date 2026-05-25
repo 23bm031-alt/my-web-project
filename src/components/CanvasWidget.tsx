@@ -1039,6 +1039,25 @@ const CanvasWidget: React.FC<CanvasWidgetProps> = ({
 
         (async () => {
           try {
+            // Check backend health for `min_len` and skip if payload is too short
+            try {
+              const hResp = await fetchToBackend('/api/health');
+              if (hResp && hResp.ok) {
+                const hBody = await hResp.json().catch(() => null);
+                const minLen = Number(hBody?.min_len) || 0;
+                const minAllowed = Math.max(50, Math.floor(minLen * 0.25));
+                if (vals.length < minAllowed) {
+                  console.warn('[predictNow] skipping predict — signal too short', { length: vals.length, minAllowed });
+                  const diag = `signal too short (len=${vals.length}, minAllowed=${minAllowed})`;
+                  try { if (onUpdateWidget) onUpdateWidget({ data: { ...(widget.data || {}), prediction: null, predictionDiagnostic: diag, predictionMeta: { ...(widget.data?.predictionMeta || {}), lastPayload: payload, lastError: diag } } }); } catch (e) { /* ignore */ }
+                  try { window.dispatchEvent(new CustomEvent('predictDone', { detail: { widgetId: widget.id, payload, raw: diag, source: 'client-skip', status: 400 } })); } catch (e) { /* ignore */ }
+                  return;
+                }
+              }
+            } catch (e) {
+              if ((import.meta.env as any).DEV) console.debug('[predictNow] health check failed, proceeding', e && e.message ? e.message : e);
+            }
+
             const resp = await fetchToBackend('/api/predict', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
             if (!resp.ok) {
               console.warn('[predictNow] backend error', resp.status);
