@@ -728,6 +728,30 @@ const CanvasWidget: React.FC<CanvasWidgetProps> = ({
     (async () => {
       try {
         if ((import.meta.env as any).DEV) console.debug('[Predict auto] payload ->', payload, 'widgetId:', widget.id);
+        // Protect the Python service from feature-extracted / very short inputs by
+        // querying /api/health for `min_len` and skipping predictions for signals
+        // significantly shorter than the trained vector length. This prevents
+        // 400 responses when users pass summarized feature payloads.
+        try {
+          const hResp = await fetchToBackend('/api/health');
+          if (hResp && hResp.ok) {
+            const hBody = await hResp.json().catch(() => null);
+            const minLen = Number(hBody?.min_len) || 0;
+            const minAllowed = Math.max(50, Math.floor(minLen * 0.25));
+            if (vals.length < minAllowed) {
+              console.warn('[Predict auto] skipping predict — signal too short', { length: vals.length, minAllowed });
+              const txt = `signal too short (len=${vals.length}, minAllowed=${minAllowed})`;
+              try { window.dispatchEvent(new CustomEvent('predictDone', { detail: { widgetId: widget.id, payload, raw: txt, source: 'client-skip', status: 400 } })); } catch (e) { /* ignore */ }
+              if (onUpdateWidget) {
+                try { onUpdateWidget({ data: { ...(widget.data || {}), prediction: null, predictionMeta: { ...(widget.data?.predictionMeta || {}), lastPayload: payload, lastError: txt } } }); } catch (e) { /* ignore */ }
+              return;
+            }
+          }
+        } catch (e) {
+          // If health check fails, continue and let the backend validate as before
+          if ((import.meta.env as any).DEV) console.debug('[Predict auto] health check failed, proceeding', e && e.message ? e.message : e);
+        }
+
         const resp = await fetchToBackend('/api/predict', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
         if (!resp.ok) {
           console.warn('[Predict auto] backend returned error', resp.status);
