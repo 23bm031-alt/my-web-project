@@ -14,6 +14,7 @@ export const widgetRegistry: WidgetType[] = [
   { id: 'smoothing', name: 'Smoothing', icon: 'Filter', description: 'Gaussian smoothing for numeric columns', category: 'processing' },
   { id: 'normalization', name: 'Normalization', icon: 'Filter', description: 'Min-Max or Z-score normalization', category: 'processing' },
   { id: 'pca-analysis', name: 'PCA Analysis', icon: 'Search', description: 'Principal Component Analysis', category: 'processing' },
+  { id: 'train', name: 'Train Model', icon: 'Calculator', description: 'Train ML models (RandomForest, SVM, KNN)', category: 'processing' },
   { id: 'hierarchical-clustering', name: 'Hierarchical Clustering', icon: 'Search', description: 'Agglomerative / Divisive clustering', category: 'processing' },
   { id: 'kmeans-analysis', name: 'KMeans Clustering', icon: 'Scatter3D', description: 'KMeans clustering (unsupervised)', category: 'processing' },
   { id: 'future-extraction', name: 'Future Extraction', icon: 'Filter', description: 'Simple forecasting (linear/naive)', category: 'processing' },

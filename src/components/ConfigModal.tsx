@@ -542,7 +542,33 @@ const ConfigModal: React.FC<ConfigModalProps> = ({ isOpen, widget, onClose, onUp
                 // build table rows for plotting from processed_vector
                 const vec = Array.isArray(lastResp.processed_vector) ? lastResp.processed_vector : null;
                 if (!vec || vec.length === 0) { alert('No processed vector available to plot'); return; }
-                const rows = vec.map((v: any, i: number) => ({ value: Number(v), index: i }));
+                // Try to derive an X axis (wavenumber/shift) when available so the plot
+                // shows meaningful spectral x-values instead of just index.
+                let xvals: number[] | null = null;
+                try {
+                  if (Array.isArray(lastResp.processed_wavenumbers) && lastResp.processed_wavenumbers.length === vec.length) {
+                    xvals = lastResp.processed_wavenumbers.map((v: any) => Number(v));
+                  }
+                } catch (e) { /* ignore */ }
+                // Fallback: try widget parsedData position column
+                if (!xvals) {
+                  try {
+                    const parsed = widget.data?.parsedData;
+                    if (Array.isArray(parsed) && parsed.length > 0) {
+                      const cols = Object.keys(parsed[0] || {});
+                      const posKey = cols.find(c => /pos|shift|wavenumber|x|position/i.test(c));
+                      if (posKey) xvals = parsed.map((r: any) => Number(r[posKey]));
+                    }
+                  } catch (e) { /* ignore */ }
+                }
+
+                // Prefer explicit column names that the LineChart auto-detection recognizes:
+                // use `wavenumber` (or `x`) for the X axis and `intensity` for the Y axis.
+                const rows = vec.map((v: any, i: number) => {
+                  const xv = xvals && xvals[i] !== undefined ? xvals[i] : i;
+                  return { wavenumber: Number(xv), intensity: Number(v), index: i };
+                });
+                console.debug('[ConfigModal] Plot Prediction rows sample:', rows.slice(0,3));
                 window.dispatchEvent(new CustomEvent('openLineChart', { detail: { widgetId: widget.id, data: rows } }));
               } catch (e) { console.error(e); }
             }} className="px-4 py-2 rounded-lg btn-outline">

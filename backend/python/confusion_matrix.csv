@@ -1,0 +1,18 @@
+,1-Pentanol,Acetone,Acetonitrile,BenzenePure,Chloroform,Diethyl ether,Ethanol,Ethylene Diamine,Ethylene Glycol99_,HDMS,Hexanes,Methanol,Oleic acide pure,Polyethylene glycol,Propan-1-ol,Pyridine,Tertrahydrofuran
+1-Pentanol,205,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+Acetone,0,51,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+Acetonitrile,0,0,204,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+BenzenePure,0,0,0,204,0,0,0,0,0,0,0,0,0,0,0,0,0
+Chloroform,0,0,0,0,204,0,0,0,0,0,0,0,0,0,0,0,0
+Diethyl ether,0,0,0,0,0,205,0,0,0,0,0,0,0,1,0,0,0
+Ethanol,0,0,0,0,0,0,101,0,0,0,0,0,0,0,0,0,0
+Ethylene Diamine,0,0,0,0,0,0,0,204,0,0,0,0,0,2,0,0,0
+Ethylene Glycol99_,0,0,0,0,0,0,0,0,206,0,0,0,0,0,0,0,0
+HDMS,0,0,0,0,0,0,0,0,0,204,0,0,0,0,0,0,0
+Hexanes,0,0,0,0,0,1,0,0,0,0,204,0,0,1,0,0,0
+Methanol,0,0,0,0,0,0,0,0,0,0,0,152,0,0,0,0,0
+Oleic acide pure,0,0,0,0,0,0,0,0,0,0,0,0,204,0,0,0,0
+Polyethylene glycol,0,0,0,0,0,2,0,1,0,0,0,0,0,153,0,0,0
+Propan-1-ol,0,0,0,0,0,0,0,0,0,0,0,0,0,0,26,0,0
+Pyridine,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,202,0
+Tertrahydrofuran,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,204

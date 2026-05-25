@@ -1,0 +1,276 @@
+{
+  "top5_probs": [
+    [
+      "Ethylene Diamine",
+      0.225
+    ],
+    [
+      "Pyridine",
+      0.165
+    ],
+    [
+      "Acetonitrile",
+      0.105
+    ],
+    [
+      "BenzenePure",
+      0.1
+    ],
+    [
+      "Methanol",
+      0.1
+    ]
+  ],
+  "nearest": [
+    {
+      "class": "Ethanol",
+      "dist": 4.173172603728745,
+      "file": "dataset\\Ethanol\\1_68.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.175768626115795,
+      "file": "dataset\\Ethanol\\1_21.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.177358078336192,
+      "file": "dataset\\Ethanol\\1_11.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.177449234559159,
+      "file": "dataset\\Ethanol\\1_16.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.178320938550854,
+      "file": "dataset\\Ethanol\\1_14.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.180087123308015,
+      "file": "dataset\\Ethanol\\1_9.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.181681657920471,
+      "file": "dataset\\Ethanol\\1_20.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.185030408266396,
+      "file": "dataset\\Ethanol\\1_17.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.187525491271032,
+      "file": "dataset\\Ethanol\\1_72.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.187898497893799,
+      "file": "dataset\\Ethanol\\1_77.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.1888973821353455,
+      "file": "dataset\\Ethanol\\1_18.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.1908585600082855,
+      "file": "dataset\\Ethanol\\1_93.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.190939700415899,
+      "file": "dataset\\Ethanol\\1_88.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.191127675611155,
+      "file": "dataset\\Ethanol\\1_13.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.1919563224548915,
+      "file": "dataset\\Ethanol\\1_15.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.192443236640334,
+      "file": "dataset\\Ethanol\\1_23.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.193564699531477,
+      "file": "dataset\\Ethanol\\1_64.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.194501394700102,
+      "file": "dataset\\Ethanol\\1_79.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.19509646407538,
+      "file": "dataset\\Ethanol\\1_28.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.195254094548961,
+      "file": "dataset\\Ethanol\\1_83.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.196204027294196,
+      "file": "dataset\\Ethanol\\1_87.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.199567883231386,
+      "file": "dataset\\Ethanol\\1_29.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.2001232543374885,
+      "file": "dataset\\Ethanol\\1_92.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.200673233169064,
+      "file": "dataset\\Ethanol\\1_97.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.201723702833914,
+      "file": "dataset\\Ethanol\\1_84.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.204029729731801,
+      "file": "dataset\\Ethanol\\1_89.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.205125897848128,
+      "file": "dataset\\Ethanol\\1_81.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.206966887533431,
+      "file": "dataset\\Ethanol\\1_12.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.207231122002494,
+      "file": "dataset\\Ethanol\\1_94.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.207862002280282,
+      "file": "dataset\\Ethanol\\1_82.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.207909832411775,
+      "file": "dataset\\Ethanol\\1.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.209028354923843,
+      "file": "dataset\\Ethanol\\1_24.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.211036182311899,
+      "file": "dataset\\Ethanol\\1_2.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.211346170184395,
+      "file": "dataset\\Ethanol\\1_33.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.213106115775526,
+      "file": "dataset\\Ethanol\\1_40.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.216318094452748,
+      "file": "dataset\\Ethanol\\1_19.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.2165379970323436,
+      "file": "dataset\\Ethanol\\1_98.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.218350329345,
+      "file": "dataset\\Ethanol\\1_96.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.219969907771989,
+      "file": "dataset\\Ethanol\\1_43.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.221545031960153,
+      "file": "dataset\\Ethanol\\1_71.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.221881697691818,
+      "file": "dataset\\Ethanol\\1_36.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.222790565796952,
+      "file": "dataset\\Ethanol\\1_26.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.223011208523796,
+      "file": "dataset\\Ethanol\\1_31.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.2272921950031455,
+      "file": "dataset\\Ethanol\\1_60.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.229021001918358,
+      "file": "dataset\\Ethanol\\1_80.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.230879522041924,
+      "file": "dataset\\Ethanol\\1_99.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.232700404389246,
+      "file": "dataset\\Ethanol\\1_95.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.233330693653995,
+      "file": "dataset\\Ethanol\\1_100.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.233832520410221,
+      "file": "dataset\\Ethanol\\1_46.tsv"
+    },
+    {
+      "class": "Ethanol",
+      "dist": 4.237275761881641,
+      "file": "dataset\\Ethanol\\1_76.tsv"
+    }
+  ]
+}

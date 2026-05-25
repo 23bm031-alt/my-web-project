@@ -1,0 +1,146 @@
+{
+  "cv_scores": [
+    0.9949066213921901,
+    0.9965986394557823,
+    1.0,
+    0.9965986394557823,
+    0.9982993197278912
+  ],
+  "cv_mean": 0.9972806440063293,
+  "report": {
+    "1-Pentanol": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 205.0
+    },
+    "Acetone": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 51.0
+    },
+    "Acetonitrile": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 204.0
+    },
+    "BenzenePure": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 204.0
+    },
+    "Chloroform": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 204.0
+    },
+    "Diethyl ether": {
+      "precision": 0.9855769230769231,
+      "recall": 0.9951456310679612,
+      "f1-score": 0.9903381642512077,
+      "support": 206.0
+    },
+    "Ethanol": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 101.0
+    },
+    "Ethylene Diamine": {
+      "precision": 0.9951219512195122,
+      "recall": 0.9902912621359223,
+      "f1-score": 0.9927007299270073,
+      "support": 206.0
+    },
+    "Ethylene Glycol99_": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 206.0
+    },
+    "HDMS": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 204.0
+    },
+    "Hexanes": {
+      "precision": 1.0,
+      "recall": 0.9902912621359223,
+      "f1-score": 0.9951219512195122,
+      "support": 206.0
+    },
+    "Methanol": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 152.0
+    },
+    "Oleic acide pure": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 204.0
+    },
+    "Polyethylene glycol": {
+      "precision": 0.9745222929936306,
+      "recall": 0.9807692307692307,
+      "f1-score": 0.9776357827476039,
+      "support": 156.0
+    },
+    "Propan-1-ol": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 26.0
+    },
+    "Pyridine": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 202.0
+    },
+    "Tertrahydrofuran": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 204.0
+    },
+    "accuracy": 0.9972798367902074,
+    "macro avg": {
+      "precision": 0.9973659510170627,
+      "recall": 0.9974410227122962,
+      "f1-score": 0.9973998016556078,
+      "support": 2941.0
+    },
+    "weighted avg": {
+      "precision": 0.997296649375067,
+      "recall": 0.9972798367902074,
+      "f1-score": 0.9972840245700638,
+      "support": 2941.0
+    }
+  },
+  "classes": [
+    "1-Pentanol",
+    "Acetone",
+    "Acetonitrile",
+    "BenzenePure",
+    "Chloroform",
+    "Diethyl ether",
+    "Ethanol",
+    "Ethylene Diamine",
+    "Ethylene Glycol99_",
+    "HDMS",
+    "Hexanes",
+    "Methanol",
+    "Oleic acide pure",
+    "Polyethylene glycol",
+    "Propan-1-ol",
+    "Pyridine",
+    "Tertrahydrofuran"
+  ]
+}

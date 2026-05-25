@@ -521,11 +521,11 @@ const CanvasWidget: React.FC<CanvasWidgetProps> = ({
       const backendPath = path.replace(/^\/api/, '') || '/';
       candidates.push(`http://127.0.0.1:6004${backendPath}`);
       if (envApi) candidates.push(`${envApi.replace(/\/$/, '')}${path}`);
-      candidates.push(`https://spectral-api-jji3.onrender.com${path}`);
+      candidates.push(`https://python-predict-api-juiw.onrender.com${path}`);
     } else {
       // Prod: prefer envApi then deployed then relative
       if (envApi) candidates.push(`${envApi.replace(/\/$/, '')}${path}`);
-      candidates.push(`https://spectral-api-jji3.onrender.com${path}`, path);
+      candidates.push(`https://python-predict-api-juiw.onrender.com${path}`, path);
     }
     console.debug('[CanvasWidget] fetchToBackend DEV=', isDev, 'candidate order:', candidates);
     let lastError: any = null;

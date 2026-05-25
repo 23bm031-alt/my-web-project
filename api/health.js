@@ -1,5 +1,5 @@
 // Simple Vercel serverless proxy for /api/health
-const BACKEND = process.env.PY_API_URL || process.env.VITE_PY_API_URL || 'https://spectral-api-jji3.onrender.com';
+const BACKEND = process.env.PY_API_URL || process.env.VITE_PY_API_URL || 'https://python-predict-api-juiw.onrender.com';
 
 export default async function handler(req, res) {
   if (req.method === 'OPTIONS') {

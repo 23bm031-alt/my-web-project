@@ -65,10 +65,10 @@ export function useBackendHealth(checkInterval: number = 30000) {
         // In dev prefer relative path so Vite proxy handles CORS, then explicit local backend
         candidates.push('/api/health');
         if (envApi) candidates.push(`${envApi.replace(/\/$/, '')}/api/health`);
-        candidates.push('https://spectral-api-jji3.onrender.com/api/health');
+        candidates.push('https://python-predict-api-juiw.onrender.com/api/health');
       } else {
         if (envApi) candidates.push(`${envApi.replace(/\/$/, '')}/api/health`);
-        candidates.push('https://spectral-api-jji3.onrender.com/api/health', '/api/health');
+        candidates.push('https://python-predict-api-juiw.onrender.com/api/health', '/api/health');
       }
 
       let lastMsg: string | null = null;

@@ -5,6 +5,7 @@ import pandas as pd
 from flask_cors import CORS
 from sklearn.neighbors import KNeighborsClassifier
 import joblib
+import traceback
 
 app = Flask(__name__)
 # enable CORS for direct browser calls during development
@@ -109,15 +110,30 @@ def predict():
     if request.method == 'OPTIONS':
         return jsonify({}), 200
 
-    data = request.json or {}
-
-    signal = data.get("signal", [])
-
     try:
+        data = request.json or {}
+
+        signal = data.get("signal", [])
+
         vals = np.array(signal, dtype=float).flatten()
 
         if vals.size == 0:
             raise ValueError('Empty signal')
+
+        # If the incoming signal is much shorter than the training vector length
+        # it's likely a feature-extracted / summarized payload (not a raw spectrum).
+        # The current model expects full-length spectral vectors — reject short
+        # inputs to avoid misleading predictions and force clients to send raw
+        # `signal` arrays (the frontend was updated but this guards the API).
+        try:
+            min_allowed = max(50, int(min_len * 0.25)) if min_len else 50
+            if vals.size < min_allowed:
+                return jsonify({
+                    "error": "Input appears to be feature-extracted or too short. Send raw spectrum in 'signal' with length ~= {}.".format(min_len)
+                }), 400
+        except Exception:
+            # If any check fails, continue to attempt processing as before
+            pass
 
         # If incoming signal length differs from training `min_len`, resample (linear interp)
         if vals.size != min_len:
@@ -159,7 +175,10 @@ def predict():
             top3 = None
 
     except Exception as e:
-        return jsonify({"error": str(e)})
+        tb = traceback.format_exc()
+        print('[predict_api] caught exception during predict():', str(e))
+        print(tb)
+        return jsonify({"error": str(e), "traceback": tb}), 500
 
     # save to firebase (optional)
     try:
