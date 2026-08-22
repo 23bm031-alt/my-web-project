@@ -232,6 +232,58 @@ const CanvasWidget: React.FC<CanvasWidgetProps> = ({
     } catch (e) { /* swallow */ }
   };
 
+  // Helper: resample a numeric array to `targetLen` using linear interpolation
+  const resampleArray = (arr: number[], targetLen: number) => {
+    if (!Array.isArray(arr) || arr.length === 0) return arr;
+    if (arr.length === targetLen) return arr.slice();
+    if (arr.length === 1) return Array.from({ length: targetLen }, () => arr[0]);
+    const nOld = arr.length;
+    const result: number[] = [];
+    for (let i = 0; i < targetLen; i++) {
+      const t = (targetLen === 1) ? 0 : i / (targetLen - 1);
+      const pos = t * (nOld - 1);
+      const j = Math.floor(pos);
+      const j1 = Math.min(nOld - 1, j + 1);
+      const y0 = arr[j];
+      const y1 = arr[j1];
+      const frac = pos - j;
+      result.push((1 - frac) * y0 + frac * y1);
+    }
+    return result;
+  };
+
+  // Helper: ask backend/python for model length (min_len) via predict diagnostics.
+  // Returns integer length or null when unknown.
+  const getPredictModelLength = async (): Promise<number | null> => {
+    try {
+      const resp = await fetchToBackend('/api/predict/diagnostics', { method: 'GET' });
+      if (!resp) return null;
+      const j = await resp.json().catch(() => null);
+      // Try to find min_len in common places
+      try {
+        // structure: { ok, info: { pyUrl, reachable, pythonResponse } }
+        const info = j?.info || j;
+        const pr = info?.pythonResponse || info?.python || null;
+        if (pr) {
+          if (typeof pr === 'object') {
+            if (pr.min_len) return Number(pr.min_len);
+            if (pr.processed_vector && Array.isArray(pr.processed_vector)) return pr.processed_vector.length;
+            if (pr.prediction && pr.processed_vector && Array.isArray(pr.processed_vector)) return pr.processed_vector.length;
+          }
+          if (typeof pr === 'string') {
+            const m = pr.match(/length[^0-9]*(\d{2,6})/i) || pr.match(/~=\s*(\d{2,6})/);
+            if (m && m[1]) return Number(m[1]);
+          }
+        }
+        // sometimes python returns error message directly at top-level
+        if (j && j.python && j.python.min_len) return Number(j.python.min_len);
+      } catch (e) { /* ignore parsing errors */ }
+      return null;
+    } catch (e) {
+      return null;
+    }
+  };
+
   // Guarded opener for Line Chart modal to avoid immediate reopen from parent click handlers
   const openLineChartSafely = (source?: string) => {
     try {
@@ -506,7 +558,9 @@ const CanvasWidget: React.FC<CanvasWidgetProps> = ({
   const fetchToBackend = async (path: string, options?: RequestInit) => {
     // Try the relative path first so Vite dev server proxy (if configured) can forward the request.
     // Fallback candidates include IPv4 localhost and hostname. Increase timeout slightly for local services.
-    const perCandidateTimeout = 5000; // ms
+    // Increase per-candidate timeout to allow slower local/python predictions to complete.
+    // Use a longer timeout for prediction requests which can be heavier.
+    const perCandidateTimeout = path && path.toLowerCase().includes('predict') ? 60000 : 20000; // ms
     // Build candidate backend endpoints.
     // Behavior:
     // - In dev (`import.meta.env.DEV`) prefer the Vite dev proxy (`path`) and local host first.
@@ -514,12 +568,28 @@ const CanvasWidget: React.FC<CanvasWidgetProps> = ({
     const envApi = (import.meta.env.VITE_API_URL || '').toString().trim();
     const isDev = Boolean((import.meta.env as any).DEV);
     const candidates = [] as string[];
+    // Always prefer local Node backend first for predict requests to avoid
+    // accidentally calling remote prediction services (useful even in prod
+    // when testing or when env flags differ). We'll add explicit localhost
+    // candidate early; other candidates are appended below.
+    if (path && path.toLowerCase().includes('/predict')) {
+      const localPredict = `http://127.0.0.1:5003${path}`;
+      if (!candidates.includes(localPredict)) candidates.push(localPredict);
+    }
     if (isDev) {
-      // Dev: try proxy-relative path, then explicit local host, then any envApi, then deployed URL
-      candidates.push(path);
-      // For direct backend candidate, strip leading `/api` so it matches Flask route paths (which are defined like `/predict`).
+      // Dev: prefer local Node backend for prediction endpoints to avoid Vite's
+      // explicit '/api/predict' proxy which may route to a remote Python service.
       const backendPath = path.replace(/^\/api/, '') || '/';
-      candidates.push(`http://127.0.0.1:6004${backendPath}`);
+      if (path.toLowerCase().includes('/predict')) {
+        // Try Node backend first for predict requests
+        candidates.push(`http://127.0.0.1:5003${path}`);
+        candidates.push(path); // allow Vite proxy if Node not available
+        candidates.push(`http://127.0.0.1:6004${backendPath}`);
+      } else {
+        candidates.push(path);
+        candidates.push(`http://127.0.0.1:5003${path}`);
+        candidates.push(`http://127.0.0.1:6004${backendPath}`);
+      }
       if (envApi) candidates.push(`${envApi.replace(/\/$/, '')}${path}`);
       candidates.push(`https://python-predict-api-juiw.onrender.com${path}`);
     } else {
@@ -541,6 +611,7 @@ const CanvasWidget: React.FC<CanvasWidgetProps> = ({
             console.warn('[CanvasWidget] fetchToBackend candidate is insecure (http) while page is https — mixed-content may block the request:', url);
           }
         } catch (e) { /* ignore */ }
+        console.log('🚨 [BACKEND TEST] ACTUAL URL:', url);
         const resp = await fetch(url, { ...(options || {}), signal: controller.signal });
         clearTimeout(to);
         // If the proxy returned an error (5xx) it may be because the dev-server couldn't connect to the backend
@@ -567,12 +638,16 @@ const CanvasWidget: React.FC<CanvasWidgetProps> = ({
         clearTimeout(to);
         lastError = err;
         // Detailed logging to aid debugging in the browser console
-        if (err && err.name === 'AbortError') {
-          console.debug('[CanvasWidget] fetchToBackend timed out for', url, `(timeout ${perCandidateTimeout}ms)`);
-        } else if (err && err.name === 'TypeError' && String(err).includes('Failed to fetch')) {
-          console.debug('[CanvasWidget] fetchToBackend network failure (likely backend down or CORS/mixed-content):', url, err.message || err);
-        } else {
-          console.debug('[CanvasWidget] fetchToBackend candidate failed:', url, err && (err.message || String(err)));
+        try {
+          if (err && err.name === 'AbortError') {
+            console.debug('[CanvasWidget] fetchToBackend timed out/aborted for', url, `(timeout ${perCandidateTimeout}ms)`);
+          } else if (err && err.name === 'TypeError' && String(err).includes('Failed to fetch')) {
+            console.debug('[CanvasWidget] fetchToBackend network failure (likely backend down or CORS/mixed-content):', url, err.message || err);
+          } else {
+            console.debug('[CanvasWidget] fetchToBackend candidate failed:', url, err && (err.message || String(err)));
+          }
+        } catch (logErr) {
+          console.debug('[CanvasWidget] fetchToBackend logging failed', logErr);
         }
         // try next candidate
       }
@@ -724,8 +799,20 @@ const CanvasWidget: React.FC<CanvasWidgetProps> = ({
     const mx = Math.max(...vals);
     const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
     // send the full signal to backend so the Python spectral model can predict compound names
-    const payload = { signal: vals, max: mx, avg };
+    // Attempt to auto-resample to the Python model `min_len` when available to avoid 400 rejections.
     (async () => {
+      let signalToSend = vals;
+      try {
+        const target = await getPredictModelLength();
+        if (target && Number.isFinite(target) && target > 0 && target !== vals.length) {
+          const resampled = resampleArray(vals, target);
+          if (resampled && resampled.length === target) {
+            signalToSend = resampled;
+            if ((import.meta.env as any).DEV) console.debug('[Predict auto] resampled signal', { original: vals.length, target });
+          }
+        }
+      } catch (e) { /* ignore resample failures */ }
+      const payload = { signal: signalToSend, max: mx, avg, _meta: { original_length: vals.length, resampled_length: signalToSend.length } };
       try {
         if ((import.meta.env as any).DEV) console.debug('[Predict auto] payload ->', payload, 'widgetId:', widget.id);
         // Protect the Python service from feature-extracted / very short inputs by
@@ -744,6 +831,7 @@ const CanvasWidget: React.FC<CanvasWidgetProps> = ({
               try { window.dispatchEvent(new CustomEvent('predictDone', { detail: { widgetId: widget.id, payload, raw: txt, source: 'client-skip', status: 400 } })); } catch (e) { /* ignore */ }
               if (onUpdateWidget) {
                 try { onUpdateWidget({ data: { ...(widget.data || {}), prediction: null, predictionMeta: { ...(widget.data?.predictionMeta || {}), lastPayload: payload, lastError: txt } } }); } catch (e) { /* ignore */ }
+              }
               return;
             }
           }
@@ -754,9 +842,16 @@ const CanvasWidget: React.FC<CanvasWidgetProps> = ({
 
         const resp = await fetchToBackend('/api/predict', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
         if (!resp.ok) {
-          console.warn('[Predict auto] backend returned error', resp.status);
-          const txt = await resp.text().catch(() => null);
+          let txt = null;
+          try { txt = await resp.text(); } catch (e) { txt = String(e); }
+          let parsed = null;
+          try { parsed = txt ? JSON.parse(txt) : null; } catch (e) { /* ignore */ }
+          const diag = parsed?.error || parsed?.message || parsed || txt || `status ${resp.status}`;
+          console.warn('[Predict auto] backend returned error', resp.status, diag);
           try { window.dispatchEvent(new CustomEvent('predictDone', { detail: { widgetId: widget.id, payload, raw: txt, source: 'server', status: resp.status } })); } catch (e) { /* ignore */ }
+          if (onUpdateWidget) {
+            try { onUpdateWidget({ data: { ...(widget.data || {}), prediction: null, predictionDiagnostic: diag, predictionMeta: { ...(widget.data?.predictionMeta || {}), lastPayload: payload, lastErrorStatus: resp.status, lastErrorBody: txt } } }); } catch (e) { /* ignore */ }
+          }
           return;
         }
         const body = await resp.json().catch(() => null);
@@ -801,6 +896,77 @@ const CanvasWidget: React.FC<CanvasWidgetProps> = ({
   const [sbFetching, setSbFetching] = useState(false);
   const [sbHasData, setSbHasData] = useState<boolean>(!!(widget.data?.tableData && widget.data.tableData.length > 0));
   const [sbAllowedTables, setSbAllowedTables] = useState<string[] | null>(null);
+
+  // RGB ROI widget state
+  const [rgbImages, setRgbImages] = useState<{image_id: string, image_name: string, created_at: string}[]>([]);
+  const [selectedImageId, setSelectedImageId] = useState<string>(widget.data?.selectedImageId || '');
+  const [rgbLoading, setRgbLoading] = useState<boolean>(false);
+  const [rgbError, setRgbError] = useState<string | null>(null);
+
+  const fetchRgbImages = async () => {
+    setRgbLoading(true);
+    setRgbError(null);
+    try {
+      const res = await fetchToBackend('/api/rgb/images');
+      if (res.ok) {
+        const body = await res.json();
+        setRgbImages(body.data || []);
+      } else {
+        setRgbError('Failed to fetch images');
+      }
+    } catch (e: any) {
+      setRgbError(e.message || 'Error fetching images');
+    } finally {
+      setRgbLoading(false);
+    }
+  };
+
+  const handleSelectImage = async (imageId: string) => {
+    setSelectedImageId(imageId);
+    setRgbLoading(true);
+    try {
+      const res = await fetchToBackend(`/api/rgb/images/${imageId}/rois`);
+      if (res.ok) {
+        const body = await res.json();
+        const rows = body.data || [];
+        const mappedRows = rows.map((r: any) => ({
+          ...r,
+          'ROI Label': r.roi_label,
+          'ROI ID': r.roi_id,
+          'Red': r.average_red,
+          'Green': r.average_green,
+          'Blue': r.average_blue,
+          average_red: Number(r.average_red),
+          average_green: Number(r.average_green),
+          average_blue: Number(r.average_blue),
+          roi_id: Number(r.roi_id),
+          wavenumber: Number(r.roi_id),
+          intensity: Number(r.average_red)
+        }));
+        
+        onUpdateWidget?.({
+          data: {
+            ...(widget.data || {}),
+            selectedImageId: imageId,
+            tableData: mappedRows,
+            parsedData: mappedRows
+          }
+        });
+      } else {
+        setRgbError('Failed to fetch ROI details');
+      }
+    } catch (e: any) {
+      setRgbError(e.message || 'Error fetching ROI details');
+    } finally {
+      setRgbLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (widget.type === 'rgb-roi') {
+      fetchRgbImages();
+    }
+  }, [widget.type]);
 
   // Manual fetch function for Supabase widget (uses server-side credentials from backend/.env)
   const fetchSupabaseData = async () => {
@@ -1002,7 +1168,7 @@ const CanvasWidget: React.FC<CanvasWidgetProps> = ({
 
   // Listen for programmatic prediction requests from the global Config modal
   useEffect(() => {
-    const onPredictNow = (ev: any) => {
+    const onPredictNow = async (ev: any) => {
       try {
         const id = ev?.detail?.widgetId;
         if (!id || id !== widget.id) return;
@@ -1029,7 +1195,19 @@ const CanvasWidget: React.FC<CanvasWidgetProps> = ({
         const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
 
         // include the full signal so the backend spectral classifier can return compound names
-        const payload = { signal: vals, max: mx, avg };
+        // Attempt to auto-resample to model length when possible
+        let signalToSend = vals;
+        try {
+          const target = await getPredictModelLength();
+          if (target && Number.isFinite(target) && target > 0 && target !== vals.length) {
+            const resampled = resampleArray(vals, target);
+            if (resampled && resampled.length === target) {
+              signalToSend = resampled;
+              if ((import.meta.env as any).DEV) console.debug('[predictNow] resampled signal', { original: vals.length, target });
+            }
+          }
+        } catch (e) { /* ignore */ }
+        const payload = { signal: signalToSend, max: mx, avg, _meta: { original_length: vals.length, resampled_length: signalToSend.length } };
         // Show a temporary indicator while awaiting the server prediction
         try {
           const temp = 'Predicting…';
@@ -1060,10 +1238,15 @@ const CanvasWidget: React.FC<CanvasWidgetProps> = ({
 
             const resp = await fetchToBackend('/api/predict', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
             if (!resp.ok) {
-              console.warn('[predictNow] backend error', resp.status);
-              // clear temporary predicting state
-              try { if (onUpdateWidget) onUpdateWidget({ data: { ...(widget.data || {}), prediction: null, predictionMeta: { ...(widget.data?.predictionMeta || {}), lastPayload: payload, lastErrorStatus: resp.status } } }); } catch (e) { /* ignore */ }
-              try { window.dispatchEvent(new CustomEvent('predictDone', { detail: { widgetId: widget.id, prediction: null, error: true, status: resp.status, payload, source: 'server' } })); } catch (e) { /* ignore */ }
+              let txt = null;
+              try { txt = await resp.text(); } catch (e) { txt = String(e); }
+              let parsed = null;
+              try { parsed = txt ? JSON.parse(txt) : null; } catch (e) { /* ignore */ }
+              const diag = parsed?.error || parsed?.message || parsed || txt || `status ${resp.status}`;
+              console.warn('[predictNow] backend error', resp.status, diag);
+              // clear temporary predicting state and store diagnostics
+              try { if (onUpdateWidget) onUpdateWidget({ data: { ...(widget.data || {}), prediction: null, predictionDiagnostic: diag, predictionMeta: { ...(widget.data?.predictionMeta || {}), lastPayload: payload, lastErrorStatus: resp.status, lastErrorBody: txt } } }); } catch (e) { /* ignore */ }
+              try { window.dispatchEvent(new CustomEvent('predictDone', { detail: { widgetId: widget.id, prediction: null, error: true, status: resp.status, payload, source: 'server', raw: txt } })); } catch (e) { /* ignore */ }
               return;
             }
             const body = await resp.json().catch(() => null);
@@ -3656,6 +3839,105 @@ const CanvasWidget: React.FC<CanvasWidgetProps> = ({
         </OrangeStyleWidget>
       );
     }
+
+    if (widget.type === 'rgb-roi') {
+      const tableData = widget.data?.tableData || [];
+      const hasData = tableData && tableData.length > 0;
+      const colors = getWidgetColors('rgb-roi');
+
+      const rgbRoiPorts = (
+        <>
+          <div
+            role="button"
+            aria-label="Start connection from left port"
+            className="absolute rounded-full pointer-events-auto"
+            onPointerDown={(e) => {
+              try {
+                e.stopPropagation();
+                e.preventDefault();
+                const tgt = e.currentTarget as HTMLElement;
+                const r = tgt.getBoundingClientRect();
+                onStartConnection && onStartConnection({ clientX: Math.round(r.left + r.width / 2), clientY: Math.round(r.top + r.height / 2), portCenter: true });
+              } catch (err) { /* swallow */ }
+            }}
+            style={{ width: 18, height: 18, left: 10, top: '50%', transform: 'translateY(-50%)', zIndex: 70 }}
+          >
+            <div className="absolute rounded-full bg-white border-2" style={{ width: 8, height: 8, left: 5, top: '50%', transform: 'translateY(-50%)', borderColor: colors.main, boxShadow: '0 1px 3px rgba(0,0,0,0.25)' }} />
+          </div>
+          <div
+            role="button"
+            aria-label="Start connection from right port"
+            className="absolute rounded-full pointer-events-auto"
+            onPointerDown={(e) => {
+              try {
+                e.stopPropagation();
+                e.preventDefault();
+                const tgt = e.currentTarget as HTMLElement;
+                const r = tgt.getBoundingClientRect();
+                onStartConnection && onStartConnection({ clientX: Math.round(r.left + r.width / 2), clientY: Math.round(r.top + r.height / 2), portCenter: true });
+              } catch (err) { /* swallow */ }
+            }}
+            style={{ width: 18, height: 18, right: 10, top: '50%', transform: 'translateY(-50%)', zIndex: 70 }}
+          >
+            <div className="absolute rounded-full bg-white border-2" style={{ width: 8, height: 8, right: 5, top: '50%', transform: 'translateY(-50%)', borderColor: colors.main, boxShadow: '0 1px 3px rgba(0,0,0,0.25)' }} />
+          </div>
+        </>
+      );
+
+      return (
+        <OrangeStyleWidget
+          icon={Database}
+          label="RGB ROI Source"
+          iconRef={iconRef}
+          portElements={rgbRoiPorts}
+          statusText={hasData ? `${tableData.length} ROIs` : rgbLoading ? 'Loading...' : 'No session'}
+          statusColor={hasData ? 'green' : rgbLoading ? 'orange' : 'gray'}
+          mainColor={colors.main}
+          lightColor={colors.light}
+          bgColor={colors.bg}
+          alwaysShowControls={true}
+        >
+          <div className="mt-2 flex flex-col items-stretch gap-2">
+            <select
+              className="w-full rounded px-2 py-1.5 text-xs border border-gray-200 focus:border-orange-400 focus:outline-none bg-white text-gray-700 pointer-events-auto"
+              value={selectedImageId}
+              onChange={(e) => {
+                e.stopPropagation();
+                handleSelectImage(e.target.value);
+              }}
+              disabled={rgbLoading}
+            >
+              <option value="">-- Select Session --</option>
+              {rgbImages.map((img) => (
+                <option key={img.image_id} value={img.image_id}>
+                  {img.image_name} ({new Date(img.created_at).toLocaleDateString()})
+                </option>
+              ))}
+            </select>
+
+            {rgbError && (
+              <div className="text-[10px] text-red-600 mt-1">{rgbError}</div>
+            )}
+
+            {hasData && (
+              <button
+                className="w-full px-2 py-1.5 rounded text-white text-xs font-medium hover:bg-opacity-90 transition-colors pointer-events-auto"
+                style={{ backgroundColor: colors.main }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  window.dispatchEvent(new CustomEvent('triggerDataForward', { detail: { sourceWidgetId: widget.id } }));
+                  openTableModal();
+                }}
+              >
+                View Data
+              </button>
+            )}
+          </div>
+        </OrangeStyleWidget>
+      );
+    }
+
     if (widget.type === 'mean-average') {
       const colors = getWidgetColors('mean-average');
       // Render left/right port elements so connections visibly attach to the Mean/Average widget
@@ -6028,7 +6310,7 @@ else:
           </div>
 
           {/* Widget content centered - pointer-events-none to allow connection overlay to work */}
-          <div className={`w-full h-full relative flex items-center justify-center ${['supabase','data-table','file-upload','kmeans-analysis'].includes(widget.type) ? 'pointer-events-auto' : 'pointer-events-none'}`}>
+          <div className={`w-full h-full relative flex items-center justify-center ${['supabase','data-table','file-upload','kmeans-analysis','rgb-roi'].includes(widget.type) ? 'pointer-events-auto' : 'pointer-events-none'}`}>
             {renderWidgetContent()}
           </div>
 
@@ -6036,13 +6318,13 @@ else:
           {/* Outer ring overlay: single interaction area that starts connections by angle
               and a dashed semi-arc highlight that orients toward the pointer when highlighted */}
           {/* disable the connection overlay while any modal is open so modal buttons receive clicks */}
-          <div className={`absolute inset-0 ${['supabase','data-table','file-upload','kmeans-analysis'].includes(widget.type) ? 'pointer-events-none' : (showParameters || showTableModal || showInlineResults) ? 'pointer-events-none' : 'pointer-events-auto'} flex items-center justify-center z-50`}>
+          <div className={`absolute inset-0 ${['supabase','data-table','file-upload','kmeans-analysis','rgb-roi'].includes(widget.type) ? 'pointer-events-none' : (showParameters || showTableModal || showInlineResults) ? 'pointer-events-none' : 'pointer-events-auto'} flex items-center justify-center z-50`}>
             {/* Interaction area: matches blue icon circle size for connections on the blue circle */}
             <div
               className="absolute rounded-full"
               style={(() => {
                 // If we have computed icon center (viewport coords), render overlay fixed over the icon
-                if (iconCenter && ['supabase','data-table','file-upload'].includes(widget.type)) {
+                if (iconCenter && ['supabase','data-table','file-upload','rgb-roi'].includes(widget.type)) {
                     return {
                     position: 'fixed',
                     width: '70px',
@@ -6059,8 +6341,8 @@ else:
                   width: '70px',
                   height: '70px',
                   left: '50%',
-                  top: ['supabase','data-table','file-upload'].includes(widget.type) ? '12px' : '50%',
-                  transform: ['supabase','data-table','file-upload'].includes(widget.type) ? 'translate(-50%,0)' : 'translate(-50%,-50%)',
+                  top: ['supabase','data-table','file-upload','rgb-roi'].includes(widget.type) ? '12px' : '50%',
+                  transform: ['supabase','data-table','file-upload','rgb-roi'].includes(widget.type) ? 'translate(-50%,0)' : 'translate(-50%,-50%)',
                   transformOrigin: 'center',
                   willChange: 'transform'
                 } as React.CSSProperties;
@@ -6078,13 +6360,13 @@ else:
               }}
             >
               {/* Show connection dots only while connecting (source) or when highlighted as target */}
-              {(isConnectingFrom || isHighlighted) && !['supabase','data-table','file-upload'].includes(widget.type) && (
+              {(isConnectingFrom || isHighlighted) && !['supabase','data-table','file-upload','rgb-roi'].includes(widget.type) && (
                 <>
-                  {/* Position connection dots inside icon circle for input widgets (Supabase/Data table/File upload) */}
+                  {/* Position connection dots inside icon circle for input widgets (Supabase/Data table/File upload/RGB ROI) */}
                   <div
                     className="absolute rounded-full bg-white border-2 pointer-events-none"
                     style={(() => {
-                      if (['supabase','data-table','file-upload'].includes(widget.type)) {
+                      if (['supabase','data-table','file-upload','rgb-roi'].includes(widget.type)) {
                         return {
                           width: '8px',
                           height: '8px',
@@ -6109,7 +6391,7 @@ else:
                   <div
                     className="absolute rounded-full bg-white border-2 pointer-events-none"
                     style={(() => {
-                      if (['supabase','data-table','file-upload'].includes(widget.type)) {
+                      if (['supabase','data-table','file-upload','rgb-roi'].includes(widget.type)) {
                         return {
                           width: '8px',
                           height: '8px',
@@ -6138,7 +6420,7 @@ else:
         </div>
 
         {/* Widget Label: render only for non-supabase widgets (supabase renders its own label inside) */}
-        {widget.type !== 'supabase' && (
+        {widget.type !== 'supabase' && widget.type !== 'rgb-roi' && (
           <div className={`orange-widget-label absolute top-full mt-1 left-1/2 transform -translate-x-1/2 ${showControls ? 'opacity-100' : 'opacity-80'}`}>
             {editingLabel !== null ? (
               <input

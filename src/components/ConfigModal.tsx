@@ -159,22 +159,34 @@ const ConfigModal: React.FC<ConfigModalProps> = ({ isOpen, widget, onClose, onUp
     try {
       const apiBase = (import.meta.env.VITE_API_URL || '').toString().replace(/\/$/, '') || '';
       const postTo = async (path: string, body: any) => {
-        const url = apiBase ? `${apiBase}${path}` : path;
-        const resp = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-        if (!resp.ok) {
-          let txt: string | undefined;
+        // Try local Node backend first to avoid hitting remote services specified
+        // in VITE_API_URL during development. Fall back to apiBase (env) then
+        // to relative `path`.
+        const local = `http://127.0.0.1:5003${path}`;
+        const candidates = [] as string[];
+        if (local) candidates.push(local);
+        if (apiBase) candidates.push(`${apiBase}${path}`);
+        candidates.push(path);
+
+        let lastErr: any = null;
+        for (const url of candidates) {
           try {
-            txt = await resp.text();
-          } catch (e) {
-            txt = String(resp.status);
+            const resp = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+            if (!resp.ok) {
+              let txt: string | undefined;
+              try { txt = await resp.text(); } catch (e) { txt = String(resp.status); }
+              lastErr = new Error(txt || `Request failed ${resp.status}`);
+              // try next candidate
+              continue;
+            }
+            try { return await resp.json(); } catch (e) { return {}; }
+          } catch (err) {
+            lastErr = err;
+            // try next candidate
+            continue;
           }
-          throw new Error(txt || `Request failed ${resp.status}`);
         }
-        try {
-          return await resp.json();
-        } catch (e) {
-          return {};
-        }
+        throw lastErr || new Error('All postTo candidates failed');
       };
   
 

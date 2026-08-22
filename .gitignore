@@ -25,3 +25,8 @@ dist-ssr
 .env
 # Firebase service account key
 src/components/serviceAccountKey.json
+.venv/
+.venv*
+dist/
+dist*
+node_modules/

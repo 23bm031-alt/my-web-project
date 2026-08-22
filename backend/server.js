@@ -40,6 +40,7 @@ const pcaRouter = require('./routes/pca');
 const kmeansRouter = require('./routes/kmeans');
 const customCodeRouter = require('./routes/customCode');
 const pyExtractRouter = require('./routes/py_extract');
+const rgbRoiRouter = require('./routes/rgbRoi');
 
 const app = express();
 // Use PORT env if set, otherwise default to 5003 which our frontend expects
@@ -123,6 +124,7 @@ app.use('/api/pca', pcaRouter);
 app.use('/api/analytics', kmeansRouter);
 // Python extraction proxy: POST /api/extract -> forwarded to Python service
 app.use('/api/extract', pyExtractRouter);
+app.use('/api/rgb', rgbRoiRouter);
 
 // Compatibility aliases: accept non-/api routes as well so deployed frontends
 // that call `/upload` or `/health` continue to work.

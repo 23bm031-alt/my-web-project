@@ -1,0 +1,506 @@
+PROJECT IMPLEMENTATION, DATABASES, DATA FETCHING, PROCESSING, AND OUTPUT
+=======================================================================
+
+1. PROJECT PURPOSE
+------------------
+This project is a web-based spectral data analysis application. It allows a
+user to upload Raman/spectral files, fetch data from Supabase, connect data
+processing widgets in a visual canvas, apply signal-processing and statistical
+operations, run machine-learning compound prediction, and view the results in
+tables, charts, and analysis widgets.
+
+The application is designed around a widget workflow. A source widget provides
+rows of data, a connection forwards those rows to another widget, and the
+receiving widget transforms or visualizes the data. The application can run in
+local/demo mode with sample files and local JSON fallback storage, or connect
+to the deployed backend and cloud databases.
+
+
+2. HIGH-LEVEL TECHNOLOGY STACK
+------------------------------
+Frontend:
+- React 18 with TypeScript.
+- Vite development/build tooling.
+- React DnD and react-rnd for draggable/resizable canvas widgets.
+- Recharts for charts.
+- PapaParse for CSV handling in the browser where required.
+- lucide-react for interface icons.
+
+Node.js backend:
+- Express server in backend/server.js.
+- Multer for multipart file uploads.
+- csv-parse for CSV parsing.
+- ExcelJS for XLSX parsing.
+- Axios/node-fetch for calls to Supabase and Python services.
+- CORS configuration for localhost, Netlify, Vercel, and configured hosts.
+
+Python services:
+- Flask APIs.
+- NumPy and pandas for data preparation.
+- SciPy for peak detection and signal filtering.
+- scikit-learn for KNN classification, PCA, and analytical processing.
+- joblib for saving and loading the trained prediction model.
+
+
+3. MAIN APPLICATION STARTUP
+---------------------------
+The frontend starts through Vite using the root package.json scripts:
+
+  npm run dev
+  npm run build
+  npm run lint
+
+The React entry point is src/main.tsx, which mounts the App component from
+src/App.tsx. App.tsx manages login state, theme state, widgets, connections,
+selection state, and the canvas workflow. The main interface is composed of
+the header, sidebar, canvas, widget components, files modal, configuration
+modal, and backend health indicator.
+
+The Node backend starts from backend/server.js:
+
+  cd backend
+  npm start
+
+The default Node port is 5003, unless PORT is supplied. It binds to
+0.0.0.0. The backend loads backend/.env when present. Important environment
+variables include:
+
+- PORT: Node/Express port.
+- SUPABASE_URL: Supabase project URL.
+- SUPABASE_SERVICE_KEY: server-side Supabase service-role key.
+- SUPABASE_ANON_KEY or SUPABASE_KEY: optional public key.
+- SUPABASE_TABLE: default table used by the proxy.
+- SUPABASE_ALLOWED_TABLES: comma-separated table allow-list.
+- SUPABASE_STORAGE_BUCKET: optional Storage bucket for raw uploads.
+- PY_PREDICT_URL: Python prediction endpoint.
+- BASELINE_SERVICE_URL: Python baseline-correction endpoint.
+- PCA_SERVICE_URL: Python PCA endpoint.
+- KMEANS_SERVICE_URL: Python KMeans endpoint.
+- MONGO_URI: legacy MongoDB setting; it is currently not connected by the
+  active server.
+
+
+4. FRONTEND DATA MODEL AND WIDGET FLOW
+--------------------------------------
+The frontend stores each widget as an object with an id, type, position, and
+data object. Data commonly appears under these keys:
+
+- parsedData: rows parsed from an uploaded CSV/XLSX file.
+- tableData: rows fetched from Supabase or forwarded from another widget.
+- tableDataProcessed: transformed rows produced by a processing widget.
+- prediction: predicted compound/class.
+- predictionMeta: last prediction payload and complete response.
+- fileId and filename: uploaded-file metadata.
+
+Connections contain fromId and toId. App.tsx forwards source data to the
+connected destination. The preferred source order is generally processed table
+data, ordinary table data, and parsed upload data, although prediction logic
+intentionally prefers the full/raw spectral signal when possible. If a target
+has no usable connected data, the app tries another widget with available data
+and can finally call /api/supabase/fetch?table=data&limit=200.
+
+The visual canvas is therefore both the user interface and the data-flow
+orchestrator. A typical workflow is:
+
+  File/Supabase source -> Data Table -> Baseline/Noise/PCA -> Chart/Predict
+
+The resulting data is held in React state and passed to downstream widgets by
+the connection logic.
+
+
+5. FILE UPLOAD AND PARSING FLOW
+-------------------------------
+Endpoint: POST /api/upload
+Compatibility endpoint: POST /upload
+
+1. The frontend creates a multipart FormData request with the field name file.
+2. Multer receives the upload in memory; the raw file is not first written to
+   disk.
+3. CSV files are decoded as UTF-8 and parsed with csv-parse using column names
+   from the first row.
+4. XLSX files are opened with ExcelJS. The first worksheet is used, the first
+   row becomes the header, and later rows become JavaScript objects.
+5. XLS/BIFF files are rejected because ExcelJS in this project supports XLSX,
+   not the older XLS format.
+6. If Supabase URL and service key are configured, parsed rows are inserted in
+   batches of 100 into the raman_data table.
+7. If a Storage bucket is configured, the original file buffer is uploaded to
+   uploads/<timestamp>-<original filename>.
+8. A local JSON copy is always attempted under backend/uploads. It contains
+   the original filename, parsedData, Supabase insertion information, and
+   Storage information.
+9. The response returns JSON containing message, fileId, parsedData, supabase,
+   and storage fields.
+
+Example successful response shape:
+
+  {
+    "message": "File uploaded and parsed",
+    "fileId": "local-<timestamp>",
+    "parsedData": [ { "column": "value" } ],
+    "supabase": { "inserted": 0, "errors": [] },
+    "storage": { "path": "uploads/..." }
+  }
+
+The frontend stores parsedData in the file-upload widget, so the file can be
+used immediately even if cloud insertion is unavailable.
+
+File management endpoints are:
+- GET /api/upload: list local uploaded JSON files, newest first.
+- GET /api/upload/:id: return one local upload record.
+- POST /api/upload/:id/activate: write backend/uploads/active.json and mark
+  the selected file as active when it is listed.
+
+
+6. SUPABASE DATABASE AND DATA FETCHING
+--------------------------------------
+Supabase is the active cloud database/integration layer. It is PostgreSQL
+managed by Supabase and is accessed through Supabase's PostgREST API and the
+Supabase JavaScript client.
+
+Known tables used by this project:
+- data: default Spectroscopic project table used by the Supabase source widget.
+- raman_data: table used by the upload insertion flow.
+- custom_widgets: stores user-created custom processing widgets.
+- test, test_2, and test_lib: development/test tables allowed by the proxy.
+
+The Node route backend/routes/supabase.js provides:
+
+- GET /api/supabase/fetch?table=<name>&limit=<number>&filter=<expression>
+- POST /api/supabase/insert with { table, rows }
+- GET /api/supabase/allowed
+
+For a fetch request, the route:
+
+1. Chooses the requested table, SUPABASE_TABLE, or data as the default.
+2. Rejects table names not in SUPABASE_ALLOWED_TABLES, unless
+   SUPABASE_ALLOW_ALL=true.
+3. Builds a URL of the form:
+   SUPABASE_URL/rest/v1/<table>
+4. Adds limit and optional PostgREST filters. The supported filter operators
+   include eq, neq, gt, gte, lt, lte, like, ilike, is, and in.
+5. Sends apikey and Authorization headers using the configured key.
+6. Returns the Supabase rows as { data: [...] }.
+
+The Supabase widget in CanvasWidget.tsx calls this backend route, stores the
+returned rows as tableData, optionally maps array-series data into point rows,
+and forwards the result to connected widgets. It can also perform a direct
+Supabase REST fallback in the browser when VITE_SUPABASE_URL and
+VITE_SUPABASE_ANON_KEY are configured and the backend is unavailable.
+
+Custom widgets use the Supabase custom_widgets table. The schema is defined in
+backend/supabase_custom_widgets_schema.sql. It stores UUID, name,
+description, Python code, author, timestamps, usage count, JSON parameters,
+category, public visibility, and tags. The backend supports saving, listing,
+and retrieving these public widgets.
+
+
+7. DATABASES AND STORAGE SUMMARY
+--------------------------------
+Active/primary:
+- Supabase PostgreSQL: cloud tabular data, uploaded row insertion, and custom
+  widget records.
+- Supabase Storage: optional raw-file object storage when a bucket is set.
+- Local JSON files: development/offline fallback under backend/uploads.
+
+Optional/conditional:
+- Firebase Firestore: predict_api.py tries to initialize Firebase only when a
+  service account file exists at FIREBASE_CRED_PATH (default
+  serviceAccountKey.json). When active, each prediction is added to the
+  predictions collection with signal and prediction fields.
+
+Configured but inactive in the current server:
+- MongoDB: backend/db.js contains a Mongoose connection using MONGO_URI or
+  mongodb://localhost:27017/deepspectrumdb, but backend/server.js explicitly
+  runs in Supabase-first mode and does not import/connect this module. MongoDB
+  should therefore be described as legacy/available code, not the current
+  persistence path.
+
+
+8. PREDICTION FLOW
+------------------
+Frontend endpoint: POST /api/predict
+Node route: backend/routes/predict.js
+Python service: backend/python/predict_api.py
+Default Python URL: http://127.0.0.1:6004/predict
+
+1. A prediction widget selects the best available spectral table. It prefers
+   raw parsed data so the model receives the complete signal rather than only
+   summary statistics.
+2. The frontend converts the selected intensity series into a signal array and
+   sends JSON containing at least { signal: [...] }.
+3. The Node route calculates an additional peak count when the signal has at
+   least three values. It calculates standard deviation, uses prominence equal
+   to 0.5 times the standard deviation, and runs
+   backend/python/feature_extraction.py with distance 5.
+4. Node forwards the original request body to the Python prediction service.
+5. If the Python service refuses the connection, Node attempts to start
+   predict_api.py and retries once.
+6. The Python service rejects empty or very short signals. It expects roughly
+   the training vector length and rejects signals shorter than the configured
+   minimum threshold.
+7. The Python service resamples signals of a different length using linear
+   interpolation, normalizes values to 0..1, and sends the vector to the KNN
+   model.
+8. The prediction is the model's predicted dataset folder/compound label.
+9. When available, KNN predict_proba supplies probabilities for every class and
+   a top-3 candidate list.
+10. Python returns prediction, probabilities, top3, and processed_vector.
+11. Node adds peaks, writes a prediction audit record under
+    backend/uploads/predict-logs, and returns a normalized response containing
+    prediction.
+12. The frontend stores the response in predictionMeta, updates prediction,
+    and displays the result in the configuration/result UI.
+
+Prediction response shape:
+
+  {
+    "prediction": "compound-folder-name",
+    "probabilities": { "class-a": 0.80, "class-b": 0.20 },
+    "top3": [ { "class": "class-a", "prob": 0.80 } ],
+    "processed_vector": [ 0.0, 0.1 ],
+    "peaks": 12
+  }
+
+The response can also include result/raw compatibility fields depending on the
+service response. Prediction diagnostics are available at
+GET /api/predict/diagnostics.
+
+
+9. MODEL TRAINING DATA AND MODEL LIFECYCLE
+------------------------------------------
+The prediction model reads the repository-level dataset directory. Each
+compound is represented by a subdirectory. Each spectrum file is read as a
+tab-separated file with the first eight rows skipped. The second column is
+treated as intensity.
+
+For training:
+- Each intensity vector is converted to float.
+- Each vector is min-max normalized.
+- All vectors are trimmed to the shortest vector length.
+- The compound folder name becomes the class label.
+- A KNeighborsClassifier with n_neighbors=3 is trained.
+- The trained model and min_len are saved to backend/python/model.joblib.
+
+On later starts, model.joblib is loaded when available, reducing startup time.
+If it is absent or cannot be loaded, the model is trained again from dataset
+files.
+
+
+10. PEAK EXTRACTION AND SPECTRAL FEATURES
+-----------------------------------------
+backend/python/feature_extraction.py reads a JSON payload from standard input.
+It uses scipy.signal.find_peaks with optional prominence and distance values.
+It returns:
+
+- peaks: number of detected peaks.
+- max: maximum signal value.
+- avg: average signal value.
+
+This script is primarily used by the Node prediction route to enrich the model
+response. The frontend configuration modal can display prediction, peaks, max,
+and avg when those values are present.
+
+
+11. BASELINE CORRECTION
+-----------------------
+Endpoint: POST /api/baseline-correction
+
+The Node route first proxies the request to BASELINE_SERVICE_URL, normally a
+Python service. If the Python service is unavailable, the Node route performs a
+local fallback. Supported fallback methods include:
+
+- min_subtract: subtract the minimum value in each selected intensity column.
+- rolling_min: subtract the local minimum in a sliding window.
+- polynomial: fit a polynomial baseline and subtract it.
+
+The route identifies numeric intensity-like columns while excluding x-axis,
+index, serial, label, and sample columns. The output is a new table with
+corrected intensity values while preserving other row fields.
+
+
+12. NOISE FILTERING
+-------------------
+Endpoint: POST /api/noise-filter
+
+The project supports moving average, Savitzky-Golay, median, and Gaussian
+filtering in the Node route implementation. The separate Python noise service
+supports moving_average and gaussian methods using NumPy/SciPy. The input is a
+tableData/data array plus params. Numeric columns are converted to arrays,
+filtered, and written back while non-numeric row fields are preserved.
+
+The result is normally returned as:
+
+  { "tableData": [ ...processed rows... ] }
+
+
+13. PCA ANALYSIS
+----------------
+Endpoint: POST /api/pca
+Python service default: http://127.0.0.1:6005/api/pca
+
+The PCA service converts tableData/data into a pandas DataFrame, coerces values
+to numeric, and removes columns containing no numeric values. It optionally
+standardizes the columns with StandardScaler, limits the requested component
+count to the data dimensions, and runs sklearn PCA.
+
+It returns transformed rows named PC1, PC2, and so on, plus:
+- components_matrix
+- explained_variance_ratio
+- cumulative_variance
+- used_columns
+
+
+14. KMEANS ANALYTICS
+--------------------
+Endpoint: POST /api/analytics/kmeans
+Python service default: http://127.0.0.1:6010/api/analytics/kmeans
+
+The Node route proxies KMeans requests to Python. When Python is unavailable,
+it has a lightweight JavaScript fallback. The fallback chooses numeric
+wavenumber/shift and intensity/count/value columns where possible, builds
+feature vectors, initializes centroids, repeatedly assigns points to their
+nearest centroid, recomputes centroids, and stops when labels stop changing or
+max_iter is reached.
+
+The result contains labels, centroids, and projection_2d.
+
+
+15. CUSTOM CODE WIDGETS
+-----------------------
+Endpoint: POST /api/custom-code/execute
+
+The Node server launches backend/python/execute_code_inline.py and passes code
+and input_data as JSON through standard input. The Python executor exposes a
+restricted global environment. It allows selected built-ins and NumPy, pandas,
+and SciPy imports. User code reads input_data and normally assigns its result
+to output_data. Standard output and standard error are captured.
+
+Successful output:
+
+  {
+    "success": true,
+    "output_data": ..., 
+    "stdout": "...",
+    "stderr": "",
+    "error": null
+  }
+
+The Node route first tries direct execution. It can then try a Flask fallback
+service if direct execution fails. Code validation is forwarded to the Python
+service. Save/list/get operations for reusable widgets use Supabase
+custom_widgets.
+
+Important operational note: this is a restricted execution environment, but
+any system that executes user-provided code should still be deployed with
+appropriate authentication, resource limits, process isolation, and network
+controls.
+
+
+16. HOW OUTPUT IS PRODUCED AND DISPLAYED
+----------------------------------------
+Every processing operation returns JSON to the frontend. The frontend updates
+the active widget's data object through onUpdateWidget. App.tsx then forwards
+the updated table to connected downstream widgets.
+
+Typical output forms are:
+- Data operations: tableData or tableDataProcessed containing row objects.
+- Upload: parsedData plus fileId and persistence status.
+- Prediction: prediction, probabilities, top3, processed_vector, and peaks.
+- PCA: transformed PC rows and variance metadata.
+- KMeans: labels, centroids, and 2D projection.
+- Custom code: output_data, stdout, stderr, and success/error status.
+
+Visualization widgets consume those stored arrays. Data-table widgets render
+rows and columns. Line/scatter/bar/box widgets convert selected numeric fields
+into chart series. Analysis widgets render numerical summaries and transformed
+results. The prediction configuration modal listens for prediction completion
+events, reads the normalized response, updates its status, and shows the
+predicted compound and available metrics.
+
+
+17. ERROR HANDLING AND FALLBACKS
+-------------------------------
+The system deliberately supports local development and partial availability:
+
+- Express returns JSON errors through a global error handler.
+- CORS and health routes help diagnose deployment connectivity.
+- Uploads are retained locally even when Supabase insertion fails.
+- Supabase network failures can return an empty data response for offline/demo
+  continuity.
+- Prediction attempts to start the Python service automatically once.
+- Baseline correction falls back to Node implementations.
+- KMeans falls back to JavaScript.
+- The frontend can use sample_full_spectrum.csv in demo mode.
+- Prediction and upload audit records are written locally for replay/debugging.
+
+These fallbacks mean that an empty result does not always mean the database is
+empty; it may mean the remote service was unavailable. Backend logs and the
+diagnostic endpoints should be checked when results are unexpected.
+
+
+18. END-TO-END EXAMPLE
+----------------------
+1. User opens the React/Vite application.
+2. User adds a File Upload widget and selects a CSV spectrum.
+3. Browser sends multipart data to POST /api/upload.
+4. Express parses the CSV into row objects.
+5. Rows are optionally inserted into Supabase raman_data and the raw file is
+   optionally stored in Supabase Storage.
+6. The upload response returns parsedData and a local fileId.
+7. The file widget stores parsedData in React state.
+8. A connection forwards rows to a table, chart, processing, or prediction
+   widget.
+9. A processing widget returns transformed tableDataProcessed, which is again
+   forwarded through the canvas.
+10. A prediction widget extracts the full intensity signal and sends it to
+    /api/predict.
+11. Express calls Python, which normalizes/resamples the signal and predicts a
+    compound using the KNN model.
+12. Express adds peak information and returns the response.
+13. React stores the prediction response and the UI displays the compound,
+    confidence candidates, chart/table data, and available metrics.
+
+
+19. IMPORTANT FILE MAP
+----------------------
+- src/main.tsx: React bootstrap.
+- src/App.tsx: application state, canvas connections, forwarding, demo data.
+- src/components/CanvasWidget.tsx: widget requests, upload, Supabase fetch,
+  prediction calls, and widget result state.
+- src/components/ConfigModal.tsx: prediction/upload configuration and result
+  presentation.
+- backend/server.js: Express startup, middleware, route registration, health.
+- backend/routes/upload.js: upload parsing, persistence, and local file APIs.
+- backend/routes/supabase.js: Supabase PostgREST fetch/insert proxy.
+- backend/routes/predict.js: Node-to-Python prediction proxy and enrichment.
+- backend/routes/baseline.js: baseline correction and fallback algorithms.
+- backend/routes/noise.js: Node-side noise filtering algorithms.
+- backend/routes/pca.js: PCA service proxy.
+- backend/routes/kmeans.js: KMeans service proxy and fallback.
+- backend/routes/customCode.js: custom-code execution and widget database APIs.
+- backend/python/predict_api.py: model loading/training and prediction API.
+- backend/python/feature_extraction.py: peak/max/average extraction.
+- backend/python/pca_service_new.py: PCA implementation.
+- backend/python/noise_filter_service.py: Python noise-filter implementation.
+- backend/python/execute_code_inline.py: restricted custom Python execution.
+- backend/db.js: legacy Mongoose/MongoDB connector, not active in server.js.
+- backend/supabase_custom_widgets_schema.sql: custom_widgets table schema and
+  row-level security policies.
+- dataset/: labeled spectral training files grouped by compound.
+- backend/uploads/: local upload records and prediction audit logs.
+
+
+20. FINAL ARCHITECTURE SUMMARY
+------------------------------
+The browser is the workflow and visualization layer. Express is the gateway
+that parses uploads, protects table access, coordinates persistence, and
+proxies analysis requests. Python is the scientific-computing and machine
+learning layer. Supabase PostgreSQL is the primary cloud database, Supabase
+Storage is optional raw-file storage, and local JSON is the development
+fallback. Firebase Firestore is optional for prediction history. MongoDB is
+legacy code and is not connected by the current active server.
+
+The final output is produced by combining transformed or fetched table rows
+with analytical metadata, then storing the response in the relevant widget so
+it can be forwarded, tabulated, charted, or shown as a prediction result.

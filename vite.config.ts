@@ -25,8 +25,7 @@ export default defineConfig(({ mode }) => {
         '/api': {
           target: apiUrl,
           changeOrigin: true,
-          secure: false,
-          rewrite: (p) => p.replace(/^\/api/, '')
+          secure: false
         }
       }
     }

@@ -24,6 +24,12 @@ export const WIDGET_COLORS: Record<string, WidgetColors> = {
     bg: '#E3F2FD',
     accent: '#2196F3'
   },
+  'rgb-roi': {
+    main: '#2196F3',
+    light: '#BBDEFB',
+    bg: '#E3F2FD',
+    accent: '#2196F3'
+  },
   
   // PROCESSING - Light Blue
   'noise-filter': {
@@ -167,6 +173,7 @@ export function getWidgetColors(widgetType: string): WidgetColors {
 export const WIDGET_LABELS: Record<string, string> = {
   'supabase': 'Datasets',
   'file-upload': 'File',
+  'rgb-roi': 'RGB ROI Source',
   'noise-filter': 'Noise Filter',
   'baseline-correction': 'Baseline',
   'smoothing': 'Smooth',
@@ -196,7 +203,7 @@ export function getWidgetLabel(widgetType: string): string {
  * Get category for a widget type (for Orange theme styling)
  */
 export function getWidgetCategory(widgetType: string): 'data' | 'processing' | 'analysis' | 'visualization' | 'utility' {
-  const dataTypes = ['supabase', 'file-upload'];
+  const dataTypes = ['supabase', 'file-upload', 'rgb-roi'];
   const processingTypes = ['noise-filter', 'baseline-correction', 'smoothing', 'normalization', 'blank-remover', 'pca-analysis', 'kmeans-analysis', 'hierarchical-clustering', 'predict'];
   const analysisTypes = ['custom-code', 'mean-average', 'peak-detection'];
   const visualizationTypes = ['line-chart', 'scatter-plot', 'bar-chart', 'box-plot', 'data-table'];
