@@ -21,8 +21,9 @@ if (!allowedTables.includes('data')) {
 }
 
 const getSupabaseHeaders = () => {
-  let url = process.env.SUPABASE_URL || '';
-  const key = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_KEY || process.env.SUPABASE_ANON_KEY || '';
+  let url = (process.env.SUPABASE_URL || '').split(/[\r\n]/)[0].trim();
+  const rawKey = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_KEY || process.env.SUPABASE_ANON_KEY || '';
+  const key = rawKey.split(/[\r\n]/)[0].trim();
   const headers = { 'Content-Type': 'application/json' };
   if (key) headers['apikey'] = key;
   if (key) headers['Authorization'] = `Bearer ${key}`;

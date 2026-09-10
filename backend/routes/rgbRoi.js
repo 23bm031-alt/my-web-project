@@ -2,9 +2,10 @@ const express = require('express');
 const router = express.Router();
 const { createClient } = require('@supabase/supabase-js');
 
-// Initialize Supabase Client
-const supabaseUrl = process.env.SUPABASE_URL;
-const supabaseKey = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_KEY || process.env.SUPABASE_ANON_KEY;
+// Initialize Supabase Client (sanitized against stray newlines/pasted text)
+const supabaseUrl = (process.env.SUPABASE_URL || '').split(/[\r\n]/)[0].trim();
+const rawKey = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_KEY || process.env.SUPABASE_ANON_KEY || '';
+const supabaseKey = rawKey.split(/[\r\n]/)[0].trim();
 
 if (!supabaseUrl || !supabaseKey) {
   console.error('[RGB ROI] WARNING: Supabase URL or Key not set in environment.');
